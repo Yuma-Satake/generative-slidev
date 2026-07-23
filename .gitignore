@@ -1,6 +1,9 @@
 node_modules
 .DS_Store
 dist
+.cache
+.playwright-cli
+.playwright
 *.local
 .vite-inspect
 .remote-assets

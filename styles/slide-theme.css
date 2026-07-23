@@ -1,0 +1,105 @@
+:root {
+  --slide-brand: #00c4cc;
+  --slide-ink: #434343;
+  --slide-ink-soft: #666666;
+  --slide-surface: #ffffff;
+  --slide-on-brand: #ffffff;
+  --slide-font: "Noto Sans JP", sans-serif;
+
+  /* 全テンプレ共通のセーフエリア（Next 行のぶん bottom を確保） */
+  --slide-pad-x: 3.2rem;
+  --slide-pad-top: 1.8rem;
+  --slide-pad-bottom: 4.5rem;
+
+  /* 見出し帯（ContentChrome） */
+  --slide-chrome-label-size: 1.05rem;
+  --slide-chrome-label-height: 1.26rem;
+  --slide-chrome-label-gap: 0.55rem;
+  --slide-chrome-rule: 2px;
+  --slide-chrome-height: calc(
+    var(--slide-chrome-label-height) +
+    var(--slide-chrome-label-gap) +
+    var(--slide-chrome-rule)
+  );
+
+  /* 本文ブロック */
+  --slide-heading-size: 2.1rem;
+  --slide-heading-line: 1.3;
+  --slide-heading-gap-top: 1.35rem;
+  --slide-heading-gap-bottom: 1.4rem;
+  --slide-hero-heading-size: 2.55rem;
+  --slide-hero-heading-line: 1.35;
+  --slide-body-size: 1.2rem;
+  --slide-body-line: 1.5;
+  --slide-list-gap: 0.7rem;
+  --slide-list-indent: 1.35rem;
+  --slide-next-bottom: 1.35rem;
+}
+
+.slide-frame {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  width: auto;
+  padding: var(--slide-pad-top) var(--slide-pad-x) var(--slide-pad-bottom);
+  box-sizing: border-box;
+  font-family: var(--slide-font);
+  overflow: hidden;
+}
+
+.slide-frame--surface {
+  background: var(--slide-surface);
+  color: var(--slide-ink);
+}
+
+.slide-frame--brand {
+  background: var(--slide-brand);
+  color: var(--slide-on-brand);
+}
+
+.slide-frame--hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.slide-frame--stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.slide-heading {
+  margin: var(--slide-heading-gap-top) 0 var(--slide-heading-gap-bottom);
+  font-size: var(--slide-heading-size);
+  line-height: var(--slide-heading-line);
+  font-weight: 700;
+}
+
+.slide-heading--hero {
+  margin: 0;
+  font-size: var(--slide-hero-heading-size);
+  line-height: var(--slide-hero-heading-line);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  max-width: min(100%, 18em);
+}
+
+.slide-list {
+  margin: 0;
+  padding: 0 0 0 var(--slide-list-indent);
+  display: grid;
+  gap: var(--slide-list-gap);
+}
+
+.slide-list > li {
+  font-size: var(--slide-body-size);
+  line-height: var(--slide-body-line);
+  font-weight: 600;
+  color: var(--slide-ink);
+}
+
+.slide-list > li::marker {
+  color: var(--slide-ink);
+}
