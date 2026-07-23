@@ -1,0 +1,23 @@
+{
+  "name": "generative-slidev",
+  "type": "module",
+  "private": true,
+  "packageManager": "pnpm@11.16.0",
+  "scripts": {
+    "dev": "slidev --open",
+    "build": "slidev build",
+    "export": "slidev export",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "prepare": "lefthook install"
+  },
+  "dependencies": {
+    "@slidev/cli": "^52.18.0",
+    "@slidev/theme-default": "^0.25.0",
+    "vue": "^3.5.40"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.5",
+    "lefthook": "2.1.10"
+  }
+}
