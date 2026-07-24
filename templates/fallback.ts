@@ -89,6 +89,17 @@ const FALLBACK_BY_INDEX: Record<number, FallbackPreset> = {
 
 type BuildFallbackOptions = {
   slideCount: number
+  transcript?: string
+  isClosing?: boolean
+}
+
+/**
+ * 発話メモから短い見出しを削り出す（プロンプト失敗時の下地）
+ */
+const summarizeTranscript = (transcript: string): string => {
+  const trimmed = transcript.trim().replace(/\s+/g, ' ')
+  if (trimmed.length <= 24) return trimmed
+  return `${trimmed.slice(0, 24)}…`
 }
 
 /**
@@ -99,7 +110,10 @@ export const buildFallbackSlide = (
   deckTitle: string,
   options: BuildFallbackOptions,
 ): ReadySlide => {
-  const isLast = index === options.slideCount - 1
+  const hasFixedLength = options.slideCount > 0
+  const isLast =
+    Boolean(options.isClosing) ||
+    (hasFixedLength && index === options.slideCount - 1)
   if (isLast) {
     return toReadySlide({
       index,
@@ -109,12 +123,28 @@ export const buildFallbackSlide = (
     })
   }
 
-  if (index === AGENDA_SLIDE_INDEX) {
+  if (hasFixedLength && index === AGENDA_SLIDE_INDEX) {
     return toReadySlide({
       index,
       template: TEMPLATE_IDS.Bullets,
       props: AGENDA_FALLBACK_PROPS,
       nextTeaser: '本編へ',
+    })
+  }
+
+  const transcriptSummary = options.transcript
+    ? summarizeTranscript(options.transcript)
+    : ''
+
+  if (index > 0 && transcriptSummary) {
+    return toReadySlide({
+      index,
+      template: TEMPLATE_IDS.Section,
+      props: {
+        label: `#${index + 1}`,
+        heading: transcriptSummary,
+      },
+      nextTeaser: '',
     })
   }
 

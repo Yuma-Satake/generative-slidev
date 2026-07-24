@@ -2,8 +2,10 @@
 import { useNav } from '@slidev/client'
 import { onMounted, ref } from 'vue'
 import { GENERATION_STATUS, useDeckStore } from '../composables/deckStore'
-import { startGeneration, warmupGeneration } from '../composables/useGeneration'
-import { DEFAULT_SLIDE_COUNT } from '../templates/constants'
+import { startWithTitle, warmupGeneration } from '../composables/useGeneration'
+
+const TITLE_QUERY_KEY = 'title' as const
+const TITLE_MAX_LENGTH = 48 as const
 
 const title = ref('')
 const localError = ref('')
@@ -12,13 +14,55 @@ const titleField = ref<HTMLInputElement | null>(null)
 const store = useDeckStore()
 const { next } = useNav()
 
+/**
+ * URL クエリからタイトル文字列を読む（?title=...）
+ */
+const readTitleFromQuery = (): string => {
+  if (typeof window === 'undefined') return ''
+  const params = new URLSearchParams(window.location.search)
+  const raw = params.get(TITLE_QUERY_KEY)
+  if (!raw) return ''
+  return raw.trim().slice(0, TITLE_MAX_LENGTH)
+}
+
 onMounted(() => {
   void warmupGeneration()
+
+  const injected = readTitleFromQuery()
+  if (injected) {
+    title.value = injected
+    void beginGeneration()
+  }
+
   titleField.value?.focus()
 })
 
 /**
- * 入力を離れたタイミングで生成を開始する
+ * Title スライドの生成をキックする。次ページ遷移は呼び出し側が制御する。
+ */
+const beginGeneration = async (): Promise<boolean> => {
+  if (started.value) return true
+  if (store.state.status === GENERATION_STATUS.Running) return true
+
+  const value = title.value.trim()
+  if (!value) return false
+
+  started.value = true
+  localError.value = ''
+
+  try {
+    await startWithTitle(value)
+    return true
+  } catch {
+    started.value = false
+    localError.value = 'もう一度テーマを入れてみてください'
+    return false
+  }
+}
+
+/**
+ * 入力を離れたタイミングで Title スライドだけを生成し、次ページへ進める
+ * 以降のスライドは GeneratedDeck 上で Shift PTT による音声入力で1枚ずつ生成する
  */
 const onLeave = async (): Promise<void> => {
   if (started.value) return
@@ -27,17 +71,9 @@ const onLeave = async (): Promise<void> => {
   const value = title.value.trim()
   if (!value) return
 
-  started.value = true
-  localError.value = ''
-
-  try {
-    const generation = startGeneration(value, DEFAULT_SLIDE_COUNT)
-    next()
-    await generation
-  } catch {
-    started.value = false
-    localError.value = 'もう一度テーマを入れてみてください'
-  }
+  const generation = beginGeneration()
+  next()
+  await generation
 }
 
 /**
@@ -56,7 +92,7 @@ const onEnter = (event: KeyboardEvent): void => {
       v-model="title"
       class="title-field"
       type="text"
-      maxlength="48"
+      :maxlength="TITLE_MAX_LENGTH"
       placeholder="きょうのテーマ"
       spellcheck="false"
       autocomplete="off"

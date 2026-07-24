@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { readySlideSchema } from './catalog'
+import { readySlideSchema, templateIdSchema } from './catalog'
 
 /**
  * SSE イベント名
@@ -7,6 +7,9 @@ import { readySlideSchema } from './catalog'
 export const SSE_EVENT = {
   SlideGenerating: 'slide:generating',
   SlideReady: 'slide:ready',
+  StreamTemplate: 'slide:stream:template',
+  StreamProps: 'slide:stream:props',
+  StreamCancelled: 'slide:stream:cancelled',
   Done: 'done',
   Error: 'error',
 } as const
@@ -25,6 +28,34 @@ export const slideReadyEventSchema = z.intersection(
   readySlideSchema,
 )
 
+/**
+ * ストリーミング中に、部分パースから template が特定できた瞬間に流す
+ */
+export const streamTemplateEventSchema = z.object({
+  type: z.literal(SSE_EVENT.StreamTemplate),
+  index: z.number().int().nonnegative(),
+  template: templateIdSchema,
+})
+
+/**
+ * ストリーミング中に、部分パースで得られた最新の props スナップショットを流す
+ * props はまだ schema 未検証。単純な key/value のみ
+ */
+export const streamPropsEventSchema = z.object({
+  type: z.literal(SSE_EVENT.StreamProps),
+  index: z.number().int().nonnegative(),
+  props: z.record(z.string(), z.unknown()),
+  nextTeaser: z.string().optional(),
+})
+
+/**
+ * ストリームがサーバ側でキャンセルされたことを通知する
+ */
+export const streamCancelledEventSchema = z.object({
+  type: z.literal(SSE_EVENT.StreamCancelled),
+  index: z.number().int().nonnegative(),
+})
+
 export const doneEventSchema = z.object({
   type: z.literal(SSE_EVENT.Done),
   title: z.string().min(1),
@@ -42,6 +73,9 @@ export const errorEventSchema = z.object({
 export const sseEventSchema = z.union([
   slideGeneratingEventSchema,
   slideReadyEventSchema,
+  streamTemplateEventSchema,
+  streamPropsEventSchema,
+  streamCancelledEventSchema,
   doneEventSchema,
   errorEventSchema,
 ])

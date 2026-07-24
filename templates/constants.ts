@@ -25,6 +25,30 @@ export const DEFAULT_SLIDE_COUNT = 10 as const
 export const AGENDA_SLIDE_INDEX = 1 as const
 
 /**
+ * 発話から Closing を強制するためのキーワード
+ */
+export const CLOSING_KEYWORDS = [
+  'まとめ',
+  'まとめます',
+  '以上',
+  '終わり',
+  'おわり',
+  'ここまで',
+  '締め',
+  'クロージング',
+] as const
+
+/**
+ * Push-to-Talk として認めるための最短保持ミリ秒
+ */
+export const PTT_MIN_HOLD_MS = 120 as const
+
+/**
+ * Push-to-Talk 中に採用する transcript の最短文字数
+ */
+export const PTT_MIN_TRANSCRIPT_LENGTH = 2 as const
+
+/**
  * モック生成の基本待機ミリ秒
  */
 export const MOCK_BASE_DELAY_MS = 700 as const
@@ -47,7 +71,7 @@ export const NEXT_TEASER_REVEAL_MS = 280 as const
 /**
  * スライド1枚生成の maxOutputTokens
  */
-export const SLIDE_MAX_OUTPUT_TOKENS = 500 as const
+export const SLIDE_MAX_OUTPUT_TOKENS = 1500 as const
 
 /**
  * ウォームアップの maxOutputTokens

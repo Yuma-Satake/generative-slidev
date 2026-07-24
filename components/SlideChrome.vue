@@ -2,23 +2,15 @@
 defineProps<{
   nextTeaser?: string
   isAwaitingNext?: boolean
+  hasNextSlide?: boolean
 }>()
 </script>
 
 <template>
   <div class="slide-chrome">
-    <div
-      v-if="isAwaitingNext || nextTeaser"
-      class="next-row"
-      :class="{ awaiting: isAwaitingNext }"
-    >
+    <div v-if="nextTeaser && hasNextSlide && !isAwaitingNext" class="next-row">
       <span class="next-label">→ Next:</span>
-      <span
-        class="next-body"
-        :class="{ placeholder: isAwaitingNext && !nextTeaser }"
-      >
-        {{ nextTeaser || '············' }}
-      </span>
+      <span class="next-body">{{ nextTeaser }}</span>
     </div>
   </div>
 </template>
@@ -59,36 +51,5 @@ defineProps<{
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.next-row.awaiting .next-body:not(.placeholder) {
-  animation: softPulse 1.6s ease-in-out infinite;
-}
-
-.next-body.placeholder {
-  opacity: 0.35;
-  letter-spacing: 0.18em;
-  filter: blur(0.2px);
-  animation: pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.28;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
-@keyframes softPulse {
-  0%,
-  100% {
-    opacity: 0.75;
-  }
-  50% {
-    opacity: 1;
-  }
 }
 </style>

@@ -4,7 +4,12 @@ import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { streamSSE } from 'hono/streaming'
-import type { ReadySlide } from '../templates/catalog'
+import { z } from 'zod'
+import {
+  type ReadySlide,
+  readySlideSchema,
+  summarizeSlideHeading,
+} from '../templates/catalog'
 import { clampSlideCount } from '../templates/constants'
 import {
   SSE_EVENT,
@@ -14,9 +19,11 @@ import {
 import { loadDeckCache, saveDeckCache } from './cache'
 import {
   generateSlide,
+  generateSlides,
   isMockGeneration,
   resolveModelId,
   resolveSlideCount,
+  streamSlide,
   warmupModel,
 } from './generate'
 import { elapsedMs, logError, logInfo, startTimer } from './log'
@@ -202,6 +209,173 @@ const generateDeckSequentially = async (input: {
 
   return run(0, [])
 }
+
+/**
+ * 音声駆動フロー用の1枚生成エンドポイント
+ * 逐次生成なので slideCount は 0（未確定）でも受け付ける
+ */
+const slidesNextRequestSchema = z.object({
+  title: z.string().min(1),
+  transcript: z.string().max(4000).optional().default(''),
+  finalize: z.boolean().optional().default(false),
+  previousSlides: z.array(readySlideSchema).default([]),
+})
+
+const TRANSCRIPT_LOG_PREVIEW_MAX = 120 as const
+
+/**
+ * 長い transcript をログ用に短縮する
+ */
+const previewText = (text: string): string => {
+  const normalized = text.replace(/\s+/g, ' ').trim()
+  if (normalized.length <= TRANSCRIPT_LOG_PREVIEW_MAX) return normalized
+  return `${normalized.slice(0, TRANSCRIPT_LOG_PREVIEW_MAX)}…`
+}
+
+app.post('/api/slides/next', async (c) => {
+  const parsed = slidesNextRequestSchema.safeParse(await c.req.json())
+  if (!parsed.success) {
+    return c.json({ error: 'invalid payload' }, 400)
+  }
+  const payload = parsed.data
+  const nextIndex = payload.previousSlides.length
+  const startedAt = startTimer()
+
+  logInfo('slide.request', {
+    title: payload.title,
+    index: nextIndex,
+    finalize: payload.finalize,
+    transcriptLength: payload.transcript.length,
+    transcript: previewText(payload.transcript),
+  })
+
+  try {
+    const slides = await generateSlides({
+      deckTitle: payload.title,
+      index: nextIndex,
+      slideCount: 0,
+      previousSlides: payload.previousSlides,
+      transcript: payload.transcript,
+      isClosing: payload.finalize,
+    })
+    slides.forEach((slide) => {
+      logInfo('slide.done', {
+        index: slide.index,
+        template: slide.template,
+        finalize: payload.finalize,
+        heading: previewText(summarizeSlideHeading(slide)),
+        durationMs: elapsedMs(startedAt),
+      })
+    })
+    return c.json({ slides })
+  } catch (error) {
+    logError('slide.failed', {
+      index: nextIndex,
+      durationMs: elapsedMs(startedAt),
+      reason: error instanceof Error ? error.message : 'Unknown error',
+    })
+    return c.json({ error: CLIENT_ERROR_MESSAGE }, 500)
+  }
+})
+
+/**
+ * 音声駆動フロー用のストリーミング生成エンドポイント
+ * interim transcript を受け、fine-grained tool streaming で部分 props を SSE 配信する
+ * クライアントは前の接続を close して再送する（burst 戦略）
+ */
+app.post('/api/slides/stream', async (c) => {
+  const parsed = slidesNextRequestSchema.safeParse(await c.req.json())
+  if (!parsed.success) {
+    return c.json({ error: 'invalid payload' }, 400)
+  }
+  const payload = parsed.data
+  const nextIndex = payload.previousSlides.length
+  const startedAt = startTimer()
+
+  logInfo('slide.stream.start', {
+    title: payload.title,
+    index: nextIndex,
+    finalize: payload.finalize,
+    transcriptLength: payload.transcript.length,
+    transcript: previewText(payload.transcript),
+  })
+
+  return streamSSE(c, async (stream) => {
+    const controller = new AbortController()
+    stream.onAbort(() => {
+      controller.abort()
+    })
+
+    const send = async (event: SseEvent): Promise<void> => {
+      await stream.writeSSE({
+        event: event.type,
+        data: JSON.stringify(event),
+      })
+    }
+
+    try {
+      for await (const event of streamSlide(
+        {
+          deckTitle: payload.title,
+          index: nextIndex,
+          slideCount: 0,
+          previousSlides: payload.previousSlides,
+          transcript: payload.transcript,
+          isClosing: payload.finalize,
+        },
+        { abortSignal: controller.signal },
+      )) {
+        if (controller.signal.aborted) break
+
+        if (event.type === 'template') {
+          await send({
+            type: SSE_EVENT.StreamTemplate,
+            index: nextIndex,
+            template: event.template,
+          })
+          continue
+        }
+        if (event.type === 'props') {
+          await send({
+            type: SSE_EVENT.StreamProps,
+            index: nextIndex,
+            props: event.props,
+            nextTeaser: event.nextTeaser,
+          })
+          continue
+        }
+        if (event.type === 'ready') {
+          await send(toSlideReadyEvent(event.slide))
+          continue
+        }
+        if (event.type === 'cancelled') {
+          await send({
+            type: SSE_EVENT.StreamCancelled,
+            index: nextIndex,
+          })
+          continue
+        }
+        if (event.type === 'error') {
+          await send({ type: SSE_EVENT.Error, message: event.message })
+        }
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        logInfo('slide.stream.aborted', {
+          index: nextIndex,
+          durationMs: elapsedMs(startedAt),
+        })
+        return
+      }
+      logError('slide.stream.failed', {
+        index: nextIndex,
+        durationMs: elapsedMs(startedAt),
+        reason: error instanceof Error ? error.message : 'Unknown error',
+      })
+      await send({ type: SSE_EVENT.Error, message: CLIENT_ERROR_MESSAGE })
+    }
+  })
+})
 
 console.log(
   `[generative-slidev] API on http://localhost:${PORT} (mock=${isMockGeneration()})`,

@@ -8,7 +8,6 @@ Generative UI の「決め打ちテンプレ選択 + 枠への注入」を Slide
 
 - AI による自由 Markdown / 自由レイアウト生成
 - React 描画
-- 音声入力
 - デッキ一括生成（1枚ずつ逐次生成する）
 
 ## 技術方針
@@ -17,27 +16,28 @@ Generative UI の「決め打ちテンプレ選択 + 枠への注入」を Slide
 - 生成: Vercel AI SDK（`generateObject`）+ Amazon Bedrock
 - モデル既定: Claude Haiku 4.5（`jp.anthropic.claude-haiku-4-5-20251001-v1:0`）
 - スキーマ: Zod（`templates/catalog.ts`）
+- 音声入力: Web Speech API を `composables/useSpeech.ts` に隠蔽。Push-to-Talk は Shift 長押し
 - `slides.md` はタイトル入力・自己紹介・デモ殻のみ。生成本体は `.vue`
 
 ## デモ体験
 
 1. 冒頭は普通のタイトルスライドに見せる（入力欄・ボタンは悟られない）
-2. タイトルからフォーカスが外れたら生成開始 → 自己紹介で初速の待ちを稼ぐ（ネタバレしない）
-3. 生成スライドへ進む（Title → 生成アジェンダ → 本編 → Closing）。`→ Next:` 前出しだけ。Generating / AI生成中 等は出さない
-4. 最後にネタバラシ（リアルタイム生成 / テンプレ選択と注入）。見た目は生成テンプレと同じトークン
+2. タイトルからフォーカスが外れたら Title スライドだけ先行生成 → 自己紹介で初速の待ちを稼ぐ（ネタバレしない）
+3. 生成スライドで Shift を押しながら「次に話すこと」を口述 → 離すと1枚生成。Title → 発話ごとに展開 → 「まとめ／以上／終わり」などのキーワードで Closing。`→ Next:` 前出しだけ。Generating / AI生成中 等は出さない
+4. 最後にネタバラシ（リアルタイム生成 / テンプレ選択と注入 / 音声で駆動）
 5. 核心: AIはレイアウトを描かない。選択と注入だから安定する
 
 ## 生成エージェント WF
 
 1枚ずつ呼ぶ「選択と注入」エージェント。プロンプト本体は `templates/prompts.ts`。
 
-1. **文脈**: デッキタイトル・位置・既存スライド要約
-2. **役割**: 先頭=導入 / 2枚目=アジェンダ / 途中=展開（論点→具体→対比→一言） / 最終=まとめ
-3. **選択**: カタログから template を1つ（先頭 Title・2枚目 Bullets アジェンダ・最終 Closing は強制）
-4. **注入**: 短い日本語 props + `nextTeaser`（手法の種明かしは禁止）
-5. **ガード**: Zod 検証 → 失敗時リトライ → それでもだめなら `templates/fallback.ts`
+1. **文脈**: デッキタイトル・位置・既存スライド要約・話し手の口述メモ (transcript)
+2. **役割**: 先頭=導入 / 途中=話し手のメモから焦点を選ぶ / 最終=まとめ（キーワード検出または明示 finalize）
+3. **選択**: カタログから template を1つ（先頭 Title は強制。Closing は finalize フラグで強制）
+4. **注入**: transcript を短い日本語 props に要約 + `nextTeaser`（手法の種明かしは禁止）
+5. **ガード**: Zod 検証 → 失敗時リトライ → それでもだめなら `templates/fallback.ts`（transcript から見出しを切り出す）
 
-物語アーク（Title / Agenda / Closing を除く途中枚）は枚数に応じて Section → Bullets → TwoCols → Quote へ割る。
+物語アーク（Title / Closing を除く途中枚）は位置に応じて Section → Bullets → TwoCols → Quote へ割る。
 
 ## 開発コマンド
 

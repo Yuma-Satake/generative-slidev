@@ -43,10 +43,15 @@ const stringifyField = (
   value: string | number | boolean | null | undefined,
 ): string => {
   if (typeof value === 'string') {
-    if (value.includes(' ') || value.includes('"')) {
-      return `"${value.replaceAll('"', '\\"')}"`
+    const normalized = value.replace(/[\r\n]+/g, ' ⏎ ')
+    if (
+      normalized.includes(' ') ||
+      normalized.includes('"') ||
+      normalized === ''
+    ) {
+      return `"${normalized.replaceAll('"', '\\"')}"`
     }
-    return value
+    return normalized
   }
   return String(value)
 }
